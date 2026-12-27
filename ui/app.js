@@ -41,29 +41,6 @@ async function refreshDevices() {
   }
 }
 
-async function loadModules() {
-  try {
-    const d = await api("/api/modules");
-    const list = $("moduleList");
-    list.innerHTML = "";
-    for (const m of d.modules || []) {
-      const row = document.createElement("label");
-      row.className = "mod-item";
-      row.innerHTML = `
-        <input type="checkbox" class="mod-chk" value="${m.filename}" checked />
-        <div>
-          <div class="mod-title">${m.name || m.filename} <span class="mod-meta">${m.version} · ${m.size_mb} MB</span></div>
-          <div class="mod-meta">${m.author ? "by " + m.author + " · " : ""}${m.description || m.filename}</div>
-        </div>
-      `;
-      list.appendChild(row);
-    }
-    if (!(d.modules || []).length) list.textContent = "No .zip modules found in modules/.";
-  } catch (e) {
-    $("moduleList").textContent = "Failed loading modules: " + e.message;
-  }
-}
-
 async function probeSelected() {
   const s = selectedSerial();
   if (!s) return appendLog("No device selected.");
@@ -86,52 +63,56 @@ async function probeSelected() {
   }
 }
 
+let defaultModuleUrls = [];
+
+async function loadModuleUrls() {
+  try {
+    const d = await api("/api/module_urls");
+    defaultModuleUrls = Array.isArray(d.urls) ? d.urls : [];
+    const box = $("moduleUrls");
+    if (box && !box.value.trim()) {
+      box.value = defaultModuleUrls.join("\n");
+    }
+  } catch (e) {
+    appendLog("Failed loading default module URLs: " + e.message);
+  }
+}
+
+function getModuleUrls() {
+  return $("moduleUrls")
+    .value.split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter((s) => s && !s.startsWith("#"));
+}
+
 $("btnScan").onclick = refreshDevices;
 $("btnProbe").onclick = probeSelected;
 $("btnConnect").onclick = async () => {
   try {
     const res = await api("/api/connect", { ip: $("ipInput").value.trim() });
-    await async function rebootMode(mode) {
-  try {
-    const r = await api("/api/reboot", { serial: selectedSerial(), mode });
-    appendLog(`Reboot (${mode}): ${r.message || "OK"}`);
-  } catch (e) { appendLog("Reboot error: " + e.message); }
-}
-
-refreshDevices();
+    await refreshDevices();
     if (res.ok) await probeSelected();
   } catch (e) { appendLog("Connect error: " + e.message); }
 };
 $("btnAcsStart").onclick = async () => {
   try {
     await api("/api/acs/start", { series: $("acsSeries").value, pc_ip: $("pcIp").value, stb_ip: $("stbIp").value });
-    await async function rebootMode(mode) {
-  try {
-    const r = await api("/api/reboot", { serial: selectedSerial(), mode });
-    appendLog(`Reboot (${mode}): ${r.message || "OK"}`);
-  } catch (e) { appendLog("Reboot error: " + e.message); }
-}
-
-refreshDevices();
+    await refreshDevices();
   } catch (e) { appendLog("MicroACS error: " + e.message); }
 };
 $("btnAcsStop").onclick = async () => {
-  try { await api("/api/acs/stop", {}); await async function rebootMode(mode) {
   try {
-    const r = await api("/api/reboot", { serial: selectedSerial(), mode });
-    appendLog(`Reboot (${mode}): ${r.message || "OK"}`);
-  } catch (e) { appendLog("Reboot error: " + e.message); }
-}
-
-refreshDevices(); } catch (e) { appendLog(e.message); }
+    await api("/api/acs/stop", {});
+    await refreshDevices();
+  } catch (e) { appendLog(e.message); }
 };
 $("btnS1").onclick = () => api("/api/stage1", { serial: selectedSerial(), force_asb: $("chkForceAsb").checked }).catch((e) => appendLog(e.message));
+$("btnStepReAcs").onclick = () => $("btnAcsStart").click();
+$("btnStepProbe").onclick = async () => { await refreshDevices(); await probeSelected(); };
 $("btnS2").onclick = () => api("/api/stage2", { serial: selectedSerial() }).catch((e) => appendLog(e.message));
-$("btnS3").onclick = () => api("/api/stage3", { serial: selectedSerial() }).catch((e) => appendLog(e.message));
-$("btnS4").onclick = () => {
-  const mods = Array.from(document.querySelectorAll(".mod-chk:checked")).map((c) => c.value);
-  api("/api/stage4", { serial: selectedSerial(), modules: mods }).catch((e) => appendLog(e.message));
-};
+$("btnS3").onclick = () => api("/api/stage3", { serial: selectedSerial(), module_urls: getModuleUrls() }).catch((e) => appendLog(e.message));
+$("btnUrlsDefault").onclick = () => { $("moduleUrls").value = defaultModuleUrls.join("\n"); };
+$("btnUrlsClear").onclick = () => { $("moduleUrls").value = ""; };
 $("btnInstallApk").onclick = async () => {
   const f = $("apkFile").files[0];
   if (!f) return appendLog("Select an .apk file first.");
@@ -159,8 +140,6 @@ $("btnRestoreBoot").onclick = () => {
     api("/api/recover/restore_boot", { serial: selectedSerial() }).catch((e) => appendLog(e.message));
   }
 };
-$("btnModAll").onclick = () => document.querySelectorAll(".mod-chk").forEach((c) => (c.checked = true));
-$("btnModNone").onclick = () => document.querySelectorAll(".mod-chk").forEach((c) => (c.checked = false));
 $("btnCopyLog").onclick = async () => {
   try {
     await navigator.clipboard.writeText($("logBox").textContent);
@@ -182,4 +161,4 @@ async function rebootMode(mode) {
 }
 
 refreshDevices();
-loadModules();
+loadModuleUrls();

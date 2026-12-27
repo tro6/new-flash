@@ -58,7 +58,7 @@
       </div>
 
       <div class="panel">
-        <div class="panel-hd">Systemless Pipeline</div>
+        <div class="panel-hd">Systemless Pipeline (Step-wise)</div>
         <div class="step-list">
           <div class="step">
             <div>
@@ -66,28 +66,31 @@
               <div class="sub">Sets lock=10100000, EnableSelinux=permissive, otg_device=1 via BootEnv</div>
               <label class="chk"><input type="checkbox" id="chkForceAsb" /> Override ASB &ge; 2024-06-01</label>
             </div>
-            <button id="btnS1" class="btn">Run Stage 1</button>
+            <button id="btnS1" class="btn">Run Step 1</button>
           </div>
           <div class="step">
             <div>
-              <strong>2. Backup Stock Boot</strong>
+              <strong>2. Re-unlock ADB (if lost after reboot)</strong>
+              <div class="sub">Unlocking bootloader can drop ADB. Re-run MicroACS or Allow USB debugging, then Re-Probe.</div>
+            </div>
+            <div style="display:flex;gap:5px">
+              <button id="btnStepReAcs" class="btn">MicroACS</button>
+              <button id="btnStepProbe" class="btn">Re-Probe</button>
+            </div>
+          </div>
+          <div class="step">
+            <div>
+              <strong>3. Backup Stock Boot</strong>
               <div class="sub">Dumps strictly boot&lt;slot&gt;.img via rootshell2.jar / su</div>
             </div>
-            <button id="btnS2" class="btn">Run Stage 2</button>
+            <button id="btnS2" class="btn">Run Step 3</button>
           </div>
           <div class="step">
             <div>
-              <strong>3. Patch &amp; Flash Magisk</strong>
-              <div class="sub">Patches backed-up boot&lt;slot&gt;.img on-device (KEEPVERITY=true)</div>
+              <strong>4. Patch &amp; Flash Magisk</strong>
+              <div class="sub">Patches boot&lt;slot&gt;.img &amp; seeds module direct links (unreachable skipped)</div>
             </div>
-            <button id="btnS3" class="btn">Run Stage 3</button>
-          </div>
-          <div class="step">
-            <div>
-              <strong>4. Install Selected Modules</strong>
-              <div class="sub">Pushes checked modules/*.zip via magisk --install-module</div>
-            </div>
-            <button id="btnS4" class="btn primary">Run Stage 4</button>
+            <button id="btnS3" class="btn primary">Run Step 4</button>
           </div>
         </div>
       </div>
@@ -118,13 +121,14 @@
     <section class="right-col">
       <div class="panel">
         <div class="panel-hd row-between">
-          <span>Magisk Modules (modules/*.zip)</span>
+          <span>Module Direct Links (seeded into boot.img)</span>
           <span>
-            <button id="btnModAll" class="btn small">All</button>
-            <button id="btnModNone" class="btn small">None</button>
+            <button id="btnUrlsDefault" class="btn small">Defaults</button>
+            <button id="btnUrlsClear" class="btn small">Clear</button>
           </span>
         </div>
-        <div id="moduleList" class="mod-list">Loading...</div>
+        <div class="sub" style="margin-bottom:5px">One direct http(s) URL per line (.zip module or .apk). Auto-downloaded on boot; unreachable links are skipped.</div>
+        <textarea id="moduleUrls" class="url-box" rows="6" placeholder="https://example.com/module.zip"></textarea>
       </div>
 
       <div class="panel log-panel">

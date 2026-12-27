@@ -15,14 +15,13 @@ if _ASSETS_BIN.is_dir():
 
 from core.adb_tools import adb_connect, adb_devices, probe_device, run
 from core.magisk_ops import (
+    DEFAULT_MODULE_URLS,
     ToolkitConfig,
     disable_all_modules,
-    list_modules,
     restore_stock_boot,
     stage1_unlock_and_permissive,
     stage2_backup_boot,
     stage3_patch_and_flash_magisk,
-    stage4_install_modules,
 )
 from core.micro_acs import MicroACSManager
 
@@ -105,8 +104,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         if path == "/api/devices":
             return self._send_json(200, {"devices": adb_devices(), "acs": ACS.status(), "task": _active_task})
-        if path == "/api/modules":
-            return self._send_json(200, {"modules": list_modules(CFG)})
+        if path == "/api/module_urls":
+            return self._send_json(200, {"urls": DEFAULT_MODULE_URLS})
         if path == "/api/logs":
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
@@ -192,23 +191,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._send_json(200, res)
             if path == "/api/acs/stop":
                 return self._send_json(200, ACS.stop())
+            if path == "/api/acs/queue_ota":
+                url = str(body.get("url", "")).strip()
+                return self._send_json(200, ACS.queue_ota(url))
             if path == "/api/stage1":
                 serial = str(body.get("serial", "")).strip()
                 force_asb = bool(body.get("force_asb", False))
-                _run_bg("Stage 1", lambda: stage1_unlock_and_permissive(CFG, serial, force_asb, emit_log))
+                _run_bg("Step 1 (Unlock & Permissive)", lambda: stage1_unlock_and_permissive(CFG, serial, force_asb, emit_log))
                 return self._send_json(200, {"started": True})
             if path == "/api/stage2":
                 serial = str(body.get("serial", "")).strip()
-                _run_bg("Stage 2", lambda: stage2_backup_boot(CFG, serial, emit_log))
+                _run_bg("Step 3 (Backup Stock Boot)", lambda: stage2_backup_boot(CFG, serial, emit_log))
                 return self._send_json(200, {"started": True})
             if path == "/api/stage3":
                 serial = str(body.get("serial", "")).strip()
-                _run_bg("Stage 3", lambda: stage3_patch_and_flash_magisk(CFG, serial, emit_log))
-                return self._send_json(200, {"started": True})
-            if path == "/api/stage4":
-                serial = str(body.get("serial", "")).strip()
-                mods = body.get("modules", None)
-                _run_bg("Stage 4", lambda: stage4_install_modules(CFG, serial, mods, emit_log))
+                raw_urls = body.get("module_urls", None)
+                module_urls = list(raw_urls) if isinstance(raw_urls, list) else None
+                _run_bg("Step 4 (Patch & Flash Magisk)", lambda: stage3_patch_and_flash_magisk(CFG, serial, emit_log, module_urls=module_urls))
                 return self._send_json(200, {"started": True})
             if path == "/api/recover/disable_modules":
                 serial = str(body.get("serial", "")).strip()

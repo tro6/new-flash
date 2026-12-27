@@ -19,13 +19,20 @@ body {
 .brand .title { font-weight: 700; font-size: 15px; margin-right: 10px; }
 .brand .meta { color: #8c95a3; font-size: 12px; }
 .conn-bar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-input, select {
+input, select, textarea {
   background: #101214;
   color: #e2e6ec;
   border: 1px solid #343a45;
   padding: 5px 8px;
   border-radius: 3px;
   font-size: 12px;
+}
+.url-box {
+  width: 100%;
+  resize: vertical;
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: 11.5px;
+  line-height: 1.4;
 }
 .btn {
   background: #282d36;

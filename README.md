@@ -3,7 +3,7 @@
 100% systemless **Magisk-based** JioSTB workbench for Android 11 Amlogic STBs (`JMS` & `JHS` series).
 
 - **Zero `/system` or `super` modifications:** `dm-verity` (`vbmeta`) stays untouched; all customizations run systemlessly via Magisk modules in `/data/adb/modules/`.
-- **Zero hardcoding:** Network adapter, active A/B slot (`ro.boot.slot_suffix`), block devices (`/dev/block/by-name/`), and `modules/*.zip` are discovered dynamically at runtime.
+- **Zero hardcoding:** Network adapter, active A/B slot (`ro.boot.slot_suffix`), and block devices (`/dev/block/by-name/`) are discovered dynamically at runtime.
 - **License:** [PolyForm Strict 1.0.0](LICENSE.md) (noncommercial use only).
 
 > **Important Note on `JHS` Series:** `JHS` (`eMudhra P-384` TR-069 unlock) is implemented in MicroACS, **but `JHS` series STBs have not been explicitly tested on hardware yet.** If you test on a `JHS` STB or run into any issue, please open a GitHub Issue or message **`themayankraut`** on Discord.
@@ -14,19 +14,19 @@
 2. **An Ethernet (LAN) cable** connecting your Jio STB directly to your PC's Ethernet port.
 3. **Python 3.10 or newer** installed on Windows (make sure **"Add Python to PATH"** is checked during installation).
 4. **ADB & Fastboot (`adb.exe`, `fastboot.exe`)** — **already pre-bundled** inside `assets/bin/` (no separate Platform Tools download needed).
-5. *(Optional)* **Google Apps (GApps):** Download `MindTheGapps-11.0.0-arm-ATV-Magisk.zip` from the **GitHub Releases** page and drop it into the `modules/` folder (it is >100 MB, so GitHub doesn't store it in the main repo).
+5. *(Optional)* **Custom Module Links:** Default direct release links (including `MindTheGapps-11.0.0-arm-ATV-Magisk.zip`) are pre-filled in the WebUI; edit them before **Run Step 4** or later over LAN at `http://<STB_IP>:8767/` (active for 10 minutes after each boot).
 
 ---
 
-## Step-by-Step Usage Guide
+## Usage Guide
 
-### Step 1: Open the Toolkit
+### Phase 1: Open the Toolkit
 1. Download/extract this repository folder.
 2. Double-click **`start_toolkit.bat`**.
 3. Click **Yes** when Windows asks for Administrator permission (needed so your PC can talk to the STB over Ethernet).
 4. First-time launch will automatically install required Python packages and open the WebUI in your browser at `http://127.0.0.1:8766`.
 
-### Step 2: Unlock ADB Over Ethernet (MicroACS)
+### Phase 2: Unlock ADB Over Ethernet (MicroACS)
 1. Plug one end of the Ethernet cable into your **PC** and the other end into your **Jio STB**.
 2. In the **TR-069 MicroACS** panel on the left:
    - Choose your STB series: **`JMS (Housekeeping-PoC)`** or **`JHS (eMudhra P-384)`**.
@@ -37,28 +37,20 @@
 6. In the top bar, click **`Connect`** (with `192.168.10.2:5555` entered) and then **`Probe`**. You should see your STB's **Model / Build** and **Serial / Slot** appear under **Device State**.
 7. *(Optional)* Once ADB is connected, you can click **`Stop`** on MicroACS if you no longer need it.
 
-### Step 3: Unlock Bootloader & Root with Magisk
-Run the first three stages in order from the **Systemless Pipeline** panel (wait for each stage to finish in the Console Log before starting the next):
+### Phase 3: Run the 4-Step Systemless Pipeline
+Run the steps in order from the **Systemless Pipeline (Step-wise)** panel (wait for each step to finish in the Console Log before starting the next):
 
-1. Click **`Run Stage 1`** (**Unlock & Permissive**) — unlocks the bootloader and enables SELinux permissive + USB OTG. *(Your STB will reboot; wait ~30 seconds, then click **`Connect`** → **`Probe`** again.)*
-2. Click **`Run Stage 2`** (**Backup Stock Boot**) — saves your STB's original `boot<slot>.img` (plus stock `bootup.bmp` and `logo.img`) safely into `backups/<model>_<serial>/` on your PC. **Do not skip this** — it is used for both adaptive bootlogo matching and **Full Stock Revert**.
-3. Click **`Run Stage 3`** (**Patch & Flash Magisk**) — patches your backed-up boot image on the STB headlessly (`KEEPVERITY=true`), flashes it with MD5 readback verification, populates `/data/adb/magisk/` headlessly, installs Magisk Manager, and flashes the stock-matched (`16bpp`/`24bpp`) bootlogo. *(Your STB will reboot with Magisk root active; wait for it to boot up, then click **`Connect`** → **`Probe`** again and confirm **Magisk** shows as installed.)*
+1. **Step 1 — Unlock & Permissive (`Run Step 1`):** Unlocks the bootloader and enables SELinux permissive + USB OTG. *(Your STB will reboot; unlocking can drop ADB authorization/access.)*
+2. **Step 2 — Re-unlock ADB (if lost after reboot):** If ADB disconnected or shows `unauthorized`, click **`MicroACS`** (or approve **Allow USB debugging** on TV), then click **`Re-Probe`** to confirm the bootloader shows `orange (unlocked)`.
+3. **Step 3 — Backup Stock Boot (`Run Step 3`):** Saves your STB's original `boot<slot>.img` (plus stock `bootup.bmp` and `logo.img`) safely into `backups/<model>_<serial>/` on your PC. **Do not skip this** — it is used for both adaptive bootlogo matching and **Full Stock Revert**. *(Blocked if Magisk is already active and no pre-Magisk backup exists.)*
+4. **Step 4 — Patch & Flash Magisk (`Run Step 4`):** Patches your backed-up boot image on the STB headlessly (`KEEPVERITY=true`), bakes in **`jio_bootloop_protector`**, the **10-minute LAN Module Manager (`http://<STB_IP>:8767/`)**, and your **Module Direct Links** from the right panel, flashes with MD5 readback verification, populates `/data/adb/magisk/` headlessly, installs Magisk Manager, and flashes the stock-matched (`16bpp`/`24bpp`) bootlogo. *(On first boot, unreachable links are skipped safely without crashing.)*
 
-### Step 4: Install Your Modules
-1. On the right panel under **Magisk Modules (`modules/*.zip`)**, check the modules you want (or click **`All`**):
-   - **`jio_bootloop_protector`** *(Recommended)* — automatically disables modules if the STB fails to boot 3 times.
-   - **`jio_stb_core`** — Monet Launcher, custom bootanimation, muted bootvideo, OTA blocklist, and bloatware hiding.
-   - **`jio_assistant_mic`** — Google Assistant + voice remote mic support.
-   - **`jio_files_documentsui`** — Material Files & Android file picker.
-   - **`jio_dolby_vision_atmos`** — Dolby Vision & Atmos MS12 audio processing.
-   - **`jio_bt_hires_codecs`** — Hi-Res Bluetooth audio codecs.
-   - **`jio_packageinstaller_fix`** — Package Installer fix for sideloading APKs.
-   - **`jio_remote_remapper`** — Remote button remapper.
-   - **`MindTheGapps-11.0.0-arm-ATV-Magisk`** *(if downloaded)* — Play Store & Google TV services (`SetupWraith` stripped).
-2. Click **`Run Stage 4`** (**Install Selected Modules**).
-3. Wait for all modules to install and let the STB reboot.
+### Phase 4: Manage Modules Over LAN *(Optional)*
+After booting with Magisk root, open **`http://<STB_IP>:8767/`** from any browser on the same network within **10 minutes of boot** (the server auto-stops after 10 minutes to free RAM and close the port):
+- Edit **direct module URLs** (`http://` / `https://`) and click **Save** or **Save & Sync New Links** (already-installed modules are never reinstalled; custom edits survive reboots, and factory resets fall back to the baked defaults).
+- **Drag & drop a `.zip` Magisk module** to validate (ZIP header, free space, `module.prop`, max 250 MB) and install it safely. It never auto-reboots — review the output first, then click **Reboot STB**.
 
-### Step 5: *(Optional)* Install Extra Apps
+### Phase 5: *(Optional)* Install Extra Apps
 - Use the **Install Custom APK** panel at any time when connected via ADB: click **Choose File**, select any `.apk`, and click **`Install APK`**.
 
 ---
@@ -67,7 +59,7 @@ Run the first three stages in order from the **Systemless Pipeline** panel (wait
 
 | Module | What It Actually Does |
 |---|---|
-| **`jio_bootloop_protector`** *(Recommended)* | Counts consecutive boot attempts in `post-fs-data.sh`; if `sys.boot_completed=1` isn't reached within 90s for 3 boots in a row, it automatically creates `disable` flags on all other modules and reboots safely. |
+| **`jio_bootloop_protector`** *(Baked into `boot.img`)* | Auto-installed on every boot (even after factory reset). Counts consecutive boot attempts in `post-fs-data.sh`; if `sys.boot_completed=1` isn't reached within 90s for 3 boots in a row, it automatically creates `disable` flags on all other modules and reboots safely. |
 | **`jio_stb_core`** | Installs official `Klevico/Monet-Launcher` (`v1.1.6`) and sets it as default HOME; overlays custom `1920x1080 @ 30fps` `bootanimation.zip` + patched `libbootanimation.so`; mutes stock `bootvideo`; blocks Jio OTA/telemetry domains via `hosts`; hides 24 Jio systemless priv-apps via `.replace`; sets `service.adb.tcp.port=5555` + `ro.control_privapp_permissions=disable`. *(Note: a ~0.5s flash of stock animation may appear before Magisk's `post-fs-data` mounts the overlay.)* |
 | **`jio_remote_remapper`** | Runs `hotkeys_daemon.sh` + an on-device **BusyBox WebUI (`http://<STB_IP>:8080`)** with keylayout profiles. Supports **Triple-Tap to Map** on the TV remote AND live remapping from a browser. |
 | **`jio_assistant_mic`** | Systemless Google Assistant (`Katniss`), `GoogleTTS`, headless `AtvRemoteService` backend (no launcher icon), and 10 STB remote mic keylayout (`.kl`) profiles. |
@@ -105,11 +97,32 @@ You have **two ways** to remap your Jio remote shortcut buttons (YouTube, Prime,
 ## Technical Overview
 
 1. **MicroACS (`JMS` / `JHS`)** — Auto-configures static Ethernet IP (`192.168.10.1`), runs DHCP, DNS, SNTP (`123`), HTTP (`80`), and TLS (`443`, `7443`, `7547`, `8443`, `9443`) to unlock ADB `:5555` (`Housekeeping-PoC` for `JMS`; pure-Python `eMudhra` P-384 for `JHS`).
-2. **Stage 1 — Bootloader Unlock & Permissive** — Unlocks bootloader (`lock=10100000`), sets `EnableSelinux=permissive` and `otg_device=1` via `CVE-2024-31317` + `bootenv.jar`.
-3. **Stage 2 — Backup Stock Boot & Logo** — Uses `rootshell2.jar` (or `su`) to back up `boot<slot>.img`, `bootup.bmp`, and `logo.img` to `backups/<model>_<serial>/` (`vbmeta`/`vbmeta_system`/`dtbo` untouched).
-4. **Stage 3 — Headless Magisk Root & Stock-Matched Bootlogo** — Patches this device's own `boot<slot>.img` on-device via `Magisk` `boot_patch.sh` (`KEEPVERITY=true`), flashes with MD5 readback verification, populates `/data/adb/magisk/` headlessly, installs Magisk Manager, and flashes a `16bpp`/`24bpp`-matched `bootup.bmp` + `logo.img`.
-5. **Stage 4 — Dynamic Magisk Modules** — Scans `modules/*.zip`, lets you pick which modules to install, and installs them via `magisk --install-module`.
+2. **Step 1 — Bootloader Unlock & Permissive** — Unlocks bootloader (`lock=10100000`), sets `EnableSelinux=permissive` and `otg_device=1` via `CVE-2024-31317` + `bootenv.jar`. If reboot drops ADB, finishes gracefully with instructions to re-run MicroACS / Re-Probe.
+3. **Step 2 — Re-unlock ADB (if lost)** — Re-runs MicroACS or re-probes once USB debugging is allowed on TV.
+4. **Step 3 — Backup Stock Boot & Logo** — Uses `rootshell2.jar` (or `su`) to back up `boot<slot>.img`, `bootup.bmp`, and `logo.img` to `backups/<model>_<serial>/` (`vbmeta`/`vbmeta_system`/`dtbo` untouched).
+5. **Step 4 — Headless Magisk Root, Bootloop Guard & LAN Link Manager** — Patches this device's own `boot<slot>.img` on-device via `Magisk` `boot_patch.sh` (`KEEPVERITY=true`), bakes in `jio_bootloop_protector`, the 10-minute `busybox httpd` LAN Module Manager (`:8767`), and seeded direct module URLs (skipping unreachable links), flashes with MD5 readback verification, populates `/data/adb/magisk/` headlessly, installs Magisk Manager, and flashes a `16bpp`/`24bpp`-matched `bootup.bmp` + `logo.img`.
 6. **Recovery & Reboot Tools** — One-click **Disable All Modules**, **Full Stock Revert**, and **Manual Reboot Modes**.
+
+---
+
+## Ports Reference
+
+### PC (Host) Ports
+| Port | Protocol | Service | Notes |
+|---:|---|---|---|
+| `8766` | TCP | Toolkit WebUI | Local only (`http://127.0.0.1:8766`) |
+| `67` | UDP | MicroACS DHCP | Assigns `192.168.10.2` to the STB over direct Ethernet |
+| `53` | UDP | MicroACS DNS | Redirects ACS domains to PC IP |
+| `123` | UDP | MicroACS NTP/SNTP | Syncs STB clock for TLS handshake |
+| `80` | TCP | MicroACS HTTP | Captive portal / OTA helper |
+| `443`, `7443`, `7547`, `8443`, `9443` | TCP | MicroACS TR-069 TLS | Unlocks initial ADB `:5555` (`JMS` / `JHS`) |
+
+### STB (Device) Ports
+| Port | Protocol | Service | Notes |
+|---:|---|---|---|
+| `5555` | TCP | ADB over TCP | Kept enabled permanently by `jio_persist.sh` |
+| `8767` | TCP | LAN Module Manager WebUI | `http://<STB_IP>:8767/` — edit module links & drag-and-drop `.zip` install; **auto-closes 10 minutes after boot** |
+| `8080` | TCP | `jio_remote_remapper` WebUI | `http://<STB_IP>:8080/` — active when the remote remapper module is installed |
 
 ---
 

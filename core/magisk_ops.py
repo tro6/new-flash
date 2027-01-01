@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import pathlib
 import shutil
@@ -384,6 +385,8 @@ DEFAULT_MODULE_URLS: List[str] = [
     "https://github.com/tro6/new-flash/releases/download/v1/jio_packageinstaller_fix.zip",
     "https://github.com/tro6/new-flash/releases/download/v1/jio_remote_remapper.zip",
     "https://github.com/tro6/new-flash/releases/download/v1/MindTheGapps-11.0.0-arm-ATV-Magisk.zip",
+    "https://github.com/tro6/new-flash/releases/download/v1/backup.atvl",
+    "https://github.com/tro6/new-flash/releases/download/v1/nuvio_tv.apk",
 ]
 
 
@@ -437,6 +440,19 @@ def _build_linkmgr_files() -> tuple:
         "    esac\n"
         "    return 0\n"
         "}\n\n"
+        "acquire_lock() {\n"
+        "    if [ -d \"$LOCK_DIR\" ]; then\n"
+        "        _lpid=\"$(cat \"$LOCK_DIR/pid\" 2>/dev/null)\"\n"
+        "        if [ -z \"$_lpid\" ] || [ ! -d \"/proc/$_lpid\" ]; then\n"
+        "            rm -rf \"$LOCK_DIR\" 2>/dev/null || true\n"
+        "        fi\n"
+        "    fi\n"
+        "    if mkdir \"$LOCK_DIR\" 2>/dev/null; then\n"
+        "        echo \"$$\" > \"$LOCK_DIR/pid\" 2>/dev/null || true\n"
+        "        return 0\n"
+        "    fi\n"
+        "    return 1\n"
+        "}\n\n"
         "json_escape() {\n"
         "    sed 's/\\\\/\\\\\\\\/g; s/\"/\\\\\"/g' | tr '\\r' ' ' | awk '{printf \"%s\\\\n\", $0}'\n"
         "}\n\n"
@@ -483,7 +499,11 @@ def _build_linkmgr_files() -> tuple:
         "        if [ \"$ACTION\" = \"save_and_sync\" ]; then\n"
         "            rm -f /data/adb/.jio_auto_rebooted\n"
         "            if [ -x \"$PERSIST\" ]; then\n"
-        "                nohup /system/bin/sh \"$PERSIST\" --sync-only >/dev/null 2>&1 &\n"
+        "                if [ -x \"$BB\" ] && \"$BB\" --list 2>/dev/null | grep -qx setsid; then\n"
+        "                    \"$BB\" setsid /system/bin/sh \"$PERSIST\" --sync-only </dev/null >/dev/null 2>&1 &\n"
+        "                else\n"
+        "                    nohup /system/bin/sh \"$PERSIST\" --sync-only </dev/null >/dev/null 2>&1 &\n"
+        "                fi\n"
         "                SYNC_MSG=\"sync_started\"\n"
         "            else\n"
         "                SYNC_MSG=\"persist_script_missing\"\n"
@@ -505,11 +525,11 @@ def _build_linkmgr_files() -> tuple:
         "        if [ -n \"$FREE_KB\" ] && [ \"$FREE_KB\" -lt \"$NEED_KB\" ]; then\n"
         "            printf '{\"error\":\"Not enough free space on /data\"}\\n'; exit 0\n"
         "        fi\n"
-        "        if ! mkdir \"$LOCK_DIR\" 2>/dev/null; then\n"
+        "        if ! acquire_lock; then\n"
         "            printf '{\"error\":\"Another sync or install is already running. Try again in a moment.\"}\\n'; exit 0\n"
         "        fi\n"
         "        TMP_ZIP=\"/data/local/tmp/_jio_upload.zip\"\n"
-        "        trap 'rm -f \"$TMP_ZIP\"; rmdir \"$LOCK_DIR\" 2>/dev/null || true' EXIT\n"
+        "        trap 'rm -f \"$TMP_ZIP\"; rm -rf \"$LOCK_DIR\" 2>/dev/null || true' EXIT\n"
         "        rm -f \"$TMP_ZIP\"\n"
         "        head -c \"$CONTENT_LENGTH\" > \"$TMP_ZIP\"\n"
         "        ACTUAL=\"$(wc -c < \"$TMP_ZIP\" 2>/dev/null | tr -d ' ')\"\n"
@@ -689,6 +709,17 @@ def _build_persist_sh(module_urls: Optional[List[str]] = None) -> str:
         "DEFAULTS_FILE=\"/data/adb/jio_module_urls.default\"\n"
         "CUSTOM_FILE=\"/data/adb/jio_module_urls.txt\"\n"
         "WWW_DIR=\"/data/adb/jio_linkmgr/www\"\n\n"
+        "# Self-heal /data/adb/magisk from baked overlay.d binaries after a hard factory reset\n"
+        "if [ \"$MODE\" != \"--httpd\" ] && { [ ! -x \"$BB\" ] || [ ! -f \"/data/adb/magisk/util_functions.sh\" ]; }; then\n"
+        "    if [ -x \"/debug_ramdisk/busybox\" ] && [ -f \"/debug_ramdisk/util_functions.sh\" ]; then\n"
+        "        mkdir -p /data/adb/magisk /data/adb/modules /data/adb/post-fs-data.d /data/adb/service.d 2>/dev/null || true\n"
+        "        [ -x \"$BB\" ] || cp -f /debug_ramdisk/busybox \"$BB\" 2>/dev/null || true\n"
+        "        [ -f \"/data/adb/magisk/util_functions.sh\" ] || cp -f /debug_ramdisk/util_functions.sh /data/adb/magisk/util_functions.sh 2>/dev/null || true\n"
+        "        chmod 755 \"$BB\" 2>/dev/null || true\n"
+        "        chmod 644 /data/adb/magisk/util_functions.sh 2>/dev/null || true\n"
+        "        chown -R 0:0 /data/adb/magisk 2>/dev/null || true\n"
+        "    fi\n"
+        "fi\n\n"
         "if [ \"$MODE\" = \"--httpd\" ]; then\n"
         "    i=0\n"
         "    while [ ! -f \"$WWW_DIR/index.html\" ] && [ \"$i\" -lt 60 ]; do\n"
@@ -711,7 +742,8 @@ def _build_persist_sh(module_urls: Optional[List[str]] = None) -> str:
         "settings put global adb_enabled 1 2>/dev/null || true\n"
         "settings put global development_settings_enabled 1 2>/dev/null || true\n"
         "settings put global device_provisioned 1 2>/dev/null || true\n"
-        "settings put secure user_setup_complete 1 2>/dev/null || true\n\n"
+        "settings put secure user_setup_complete 1 2>/dev/null || true\n"
+        "settings put secure tv_user_setup_complete 1 2>/dev/null || true\n\n"
         "# 2. Debloat Jio bloatware, setup & FOTA packages safely\n"
         "PKGS=\"\n"
         "com.jiostb.fti\n"
@@ -847,12 +879,18 @@ def _build_persist_sh(module_urls: Optional[List[str]] = None) -> str:
         "}\n"
         "LOCK_DIR=\"/data/local/tmp/.jio_persist.lock\"\n"
         "if [ -d \"$LOCK_DIR\" ]; then\n"
-        "    find \"$LOCK_DIR\" -maxdepth 0 -mmin +20 -exec rmdir {} \\; 2>/dev/null || true\n"
+        "    _lpid=\"$(cat \"$LOCK_DIR/pid\" 2>/dev/null)\"\n"
+        "    if [ -z \"$_lpid\" ] || [ ! -d \"/proc/$_lpid\" ]; then\n"
+        "        rm -rf \"$LOCK_DIR\" 2>/dev/null || true\n"
+        "    else\n"
+        "        find \"$LOCK_DIR\" -maxdepth 0 -mmin +20 -exec rm -rf {} \\; 2>/dev/null || true\n"
+        "    fi\n"
         "fi\n"
         "if ! mkdir \"$LOCK_DIR\" 2>/dev/null; then\n"
         "    exit 0\n"
         "fi\n"
-        "trap 'rmdir \"$LOCK_DIR\" 2>/dev/null || true' EXIT\n\n"
+        "echo \"$$\" > \"$LOCK_DIR/pid\" 2>/dev/null || true\n"
+        "trap 'rm -rf \"$LOCK_DIR\" 2>/dev/null || true' EXIT\n\n"
         "CA_PEM=\"/data/local/tmp/jio_ca.pem\"\n"
         "SEED_MARK=\"/data/adb/.jio_seeded_urls\"\n"
         "touch \"$SEED_MARK\" 2>/dev/null || true\n"
@@ -1201,6 +1239,53 @@ def _ensure_magisk_env(
     log("/data/adb/magisk populated headlessly.")
 
 
+def _run_root_resilient(
+    serial: str,
+    script: str,
+    work_dir: str,
+    tag: str,
+    timeout: int = 120,
+) -> tuple:
+    """Run a heavy root script detached so brief Wi-Fi ADB drops (rc=255) don't abort it."""
+    sh_path = f"{work_dir}/_{tag}.sh"
+    log_path = f"{work_dir}/_{tag}.log"
+    done_path = f"{work_dir}/_{tag}.done"
+    b64 = base64.b64encode(script.encode("utf-8")).decode("ascii")
+    launch = (
+        f"rm -f {done_path} {log_path} && "
+        f"echo {b64} | base64 -d > {sh_path} && chmod 755 {sh_path} && "
+        f"setsid sh -c 'nice -n 10 sh {sh_path} > {log_path} 2>&1; echo $? > {done_path}' "
+        f"</dev/null >/dev/null 2>&1 &"
+    )
+    rc_l, out_l, err_l = root_shell(serial, launch, timeout=20)
+    if rc_l != 0:
+        return rc_l, (err_l or out_l)
+
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        time.sleep(3)
+        try:
+            rc_d, out_d, _ = root_shell(serial, f"cat {done_path} 2>/dev/null || echo RUNNING", timeout=15)
+        except Exception:
+            if ":" in serial:
+                adb_connect(serial)
+            continue
+        if rc_d == 255 and ":" in serial:
+            adb_connect(serial)
+            continue
+        val = (out_d or "").strip()
+        if rc_d == 0 and val and val != "RUNNING":
+            try:
+                exit_rc = int(val.splitlines()[-1].strip())
+            except ValueError:
+                exit_rc = 1
+            _, out_log, _ = root_shell(serial, f"cat {log_path} 2>/dev/null", timeout=20)
+            return exit_rc, (out_log or "").strip()
+
+    _, out_log, _ = root_shell(serial, f"cat {log_path} 2>/dev/null", timeout=20)
+    return 124, (out_log or f"Timed out after {timeout}s").strip()
+
+
 def stage3_patch_and_flash_magisk(
     cfg: ToolkitConfig,
     serial: str,
@@ -1290,14 +1375,16 @@ def stage3_patch_and_flash_magisk(
             "\"add 0750 overlay.d/sbin/jio_persist.sh ../jio_persist.sh\" "
             "\"add 0644 overlay.d/sbin/empty ../empty\" "
             "\"add 0755 overlay.d/sbin/curl ../curl\" "
+            "\"add 0755 overlay.d/sbin/busybox ../busybox\" "
+            "\"add 0644 overlay.d/sbin/util_functions.sh ../util_functions.sh\" "
             "\"add 0644 overlay.d/sbin/bootanimation.zip ../bootanimation.zip\" && "
             "../magiskboot repack ../input_boot.img && "
             "mv -f new-boot.img ../input_boot.img && "
             "rm -rf /data/local/tmp/_magisk_patch/ov"
         )
-        rc_ov, out_ov, err_ov = root_shell(serial, overlay_cmd, timeout=60)
+        rc_ov, out_ov = _run_root_resilient(serial, overlay_cmd, "/data/local/tmp/_magisk_patch", "overlay", timeout=120)
         if rc_ov != 0:
-            raise RuntimeError(f"Failed injecting overlay.d into input_boot.img (rc={rc_ov}): {err_ov or out_ov}")
+            raise RuntimeError(f"Failed injecting overlay.d into input_boot.img (rc={rc_ov}): {out_ov}")
 
         patch_cmd = (
             "cd /data/local/tmp/_magisk_patch && chmod 755 * && "
@@ -1305,8 +1392,7 @@ def stage3_patch_and_flash_magisk(
             "sh boot_patch.sh /data/local/tmp/_magisk_patch/input_boot.img && "
             "[ -s /data/local/tmp/_magisk_patch/new-boot.img ]"
         )
-        rc_m, out_m, err_m = root_shell(serial, patch_cmd, timeout=120)
-        msg_m = "\n".join(x for x in (out_m, err_m) if x).strip()
+        rc_m, msg_m = _run_root_resilient(serial, patch_cmd, "/data/local/tmp/_magisk_patch", "bootpatch", timeout=150)
         if msg_m:
             log(msg_m)
         if rc_m != 0:
